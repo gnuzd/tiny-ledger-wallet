@@ -11,7 +11,9 @@
 		type TransferResult
 	} from '#lib/api';
 	import { formatAmount, parseAmount, whenLabel } from '#lib/money';
+	import { pace } from '#lib/motion';
 	import { session } from '#lib/session.svelte';
+	import { fade, fly, scale } from 'svelte/transition';
 
 	type Mode = 'send' | 'topup' | 'request' | null;
 
@@ -24,6 +26,7 @@
 	let activity = $state<LedgerItem[]>([]);
 	let links = $state<PaymentLink[]>([]);
 	let stripeEnabled = $state(false);
+	let demoFunding = $state(false);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
@@ -56,9 +59,11 @@
 			await goto('/');
 			return;
 		}
-		stripeEnabled = await api<{ stripe: boolean }>('/api/health')
-			.then((h) => h.stripe)
-			.catch(() => false);
+		const health = await api<{ stripe: boolean; email: string }>('/api/health').catch(
+			() => ({ stripe: false, email: 'dev' })
+		);
+		stripeEnabled = health.stripe;
+		demoFunding = health.email === 'dev';
 		await load().catch(fail);
 
 		const params = page.url.searchParams;
@@ -132,6 +137,10 @@
 
 	async function addMoney(event: SubmitEvent) {
 		event.preventDefault();
+		if (!stripeEnabled) {
+			await demoMoney();
+			return;
+		}
 		error = null;
 		const amount = parseAmount(topupAmount);
 		if (!amount) {
@@ -140,13 +149,26 @@
 		}
 		busy = true;
 		try {
-			if (stripeEnabled) {
-				const res = await api<{ checkout_url: string }>('/api/topups', {
-					body: { amount_minor: amount }
-				});
-				window.location.href = res.checkout_url;
-				return;
-			}
+			const res = await api<{ checkout_url: string }>('/api/topups', {
+				body: { amount_minor: amount }
+			});
+			window.location.href = res.checkout_url;
+		} catch (e) {
+			fail(e);
+			busy = false;
+		}
+	}
+
+	/** Demo funding works even with Stripe configured, because sign-in is in demo mode. */
+	async function demoMoney() {
+		error = null;
+		const amount = parseAmount(topupAmount);
+		if (!amount) {
+			error = 'Enter an amount like 25.00.';
+			return;
+		}
+		busy = true;
+		try {
 			await api('/api/dev/credit', {
 				body: { amount_minor: amount },
 				idempotencyKey: keys.topup
@@ -315,6 +337,11 @@
 					<button class="btn btn-primary w-full" type="submit" disabled={busy}>
 						{busy ? 'Working…' : stripeEnabled ? 'Continue to checkout' : 'Add demo money'}
 					</button>
+					{#if stripeEnabled && demoFunding}
+						<button class="btn btn-ghost w-full" type="button" onclick={demoMoney} disabled={busy}>
+							Add demo money
+						</button>
+					{/if}
 				</form>
 			{:else}
 				<form class="mt-4 space-y-4" onsubmit={requestLink}>
@@ -360,8 +387,15 @@
 		</section>
 	{/if}
 
-	{#if !mode && (error || notice)}
-		<p class="mt-4 {error ? 'error' : 'notice'}">{error ?? notice}</p>
+	{#if !mode && error}
+		<p class="mt-4 error">{error}</p>
+	{:else if !mode && notice}
+		{#key notice}
+			<p class="mt-4 notice flex items-center gap-2">
+				<span class="tick" in:scale={{ duration: pace(200), start: 0.4 }} aria-hidden="true">✓</span>
+				{notice}
+			</p>
+		{/key}
 	{/if}
 
 	<section class="mt-10">
@@ -371,7 +405,10 @@
 		{:else}
 			<ul class="card mt-3 divide-y divide-line px-5">
 				{#each activity as item (item.entry_id)}
-					<li class="flex items-baseline justify-between gap-4 py-3">
+					<li
+						class="flex items-baseline justify-between gap-4 py-3"
+						in:fly={{ y: -6, duration: pace(180) }}
+					>
 						<div class="min-w-0">
 							<p class="truncate text-sm font-medium">{describe(item)}</p>
 							<p class="mt-0.5 truncate text-xs text-muted">
@@ -405,15 +442,18 @@
 						</div>
 						<div class="flex shrink-0 items-center gap-2">
 							<span class="amount text-sm">{formatAmount(link.amount_minor)}</span>
-							<span
-								class="chip {link.status === 'open'
-									? 'bg-accent-soft text-accent'
-									: link.status === 'paid'
-										? 'bg-line text-muted'
-										: 'bg-danger-soft text-danger'}"
-							>
-								{link.status}
-							</span>
+							{#key link.status}
+								<span
+									class="chip {link.status === 'open'
+										? 'bg-accent-soft text-accent'
+										: link.status === 'paid'
+											? 'bg-line text-muted'
+											: 'bg-danger-soft text-danger'}"
+									transition:fade={{ duration: pace(150) }}
+								>
+									{link.status}
+								</span>
+							{/key}
 							{#if link.status === 'open'}
 								<button class="btn btn-ghost btn-small" onclick={() => copy(link)}>Copy</button>
 							{/if}

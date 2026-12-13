@@ -141,9 +141,53 @@ dedupes on `stripe_event_id`, then posts to the ledger exactly like a transfer.
 A `/api/topups/sync` fallback covers a missed webhook by asking Stripe for the
 session state.
 
-The card path is **not** exercised against live Stripe in CI. What is tested:
-signature verification (valid, tampered, stale) and the ledger side of a
-settlement. Tracked as a known gap below.
+The browser never talks to Stripe: there is no Stripe.js and no SDK in the
+frontend. `Add money` calls `POST /api/topups`, the API creates the session with
+the secret key and answers `checkout_url`, and the browser navigates to Stripe's
+hosted page. When Stripe redirects back to `/wallet?topup=done&session_id=...`,
+the app calls `POST /api/topups/sync`, which asks Stripe for the truth and only
+then credits the ledger. The webhook is the same settlement path, signed. That is
+also why no card data ever touches this code, and why the deployment needs
+nothing beyond SAQ A: the fields belong to Stripe's iframe.
+
+Verified against a real test-mode key: `/api/topups` answers a live `cs_test_...`
+session whose amount and `success_url` match what we asked for, checked back at
+`api.stripe.com`. Completing the hosted page needs a browser session, so that
+step is not in CI and is the gap below. New Stripe accounts enable Managed
+Payments by default, which demands a product tax code on every line item; a
+wallet top-up is a transfer, not a taxable sale, so the session sends
+`managed_payments[enabled]=false`. Without it Stripe rejects the session with
+"the product tax code is missing".
+
+What is tested without Stripe: signature verification (valid, tampered, stale)
+and the ledger side of a settlement.
+
+### The ledger browser
+
+The wallet shows one side of each movement: your entries. `/ledger` shows both
+sides, because that is the claim worth checking: in every transaction the legs
+add to zero. Rows are grouped by transaction with the flow, the memo and the
+transaction id, then one line per account, positive on one side and negative on
+the other. If a transaction ever failed to balance, the page says so in red
+instead of quietly rounding.
+
+It is a demo switch, not a feature. `LEDGER_VIEW=true` serves the page and
+`GET /api/ledger/all`; the gate defaults off because the page shows every user's
+payments. On a real deployment the honest version is an admin role plus an audit
+log, not a flag, and that is what I would build with more time. The flag is the
+smallest thing that lets a reviewer see the invariant without inventing a role
+system for a demo. Filters narrow by flow and by handle, and the page follows new
+transactions over `GET /api/events?scope=all`, gated by the same flag.
+
+### Motion
+
+Three animations, each explaining something rather than decorating: a new
+activity row slides in from above, a payment request chip crossfades when it
+turns `paid`, and a success tick scales in after a send or a payment. The balance
+never animates. A count-up would spend a second showing a number that was never
+true, and this app's whole point is that the numbers are exact. Everything is
+`transform`/`opacity`, and `prefers-reduced-motion: reduce` sets every duration to
+zero through `frontend/src/lib/motion.ts`.
 
 ---
 
@@ -157,8 +201,10 @@ settlement. Tracked as a known gap below.
 | Idempotency-Key required on money POSTs | Retries are normal; double-posting is not | Clients must generate keys |
 | OTP echo in demo mode | Lets the reviewer (and the tests) use the app without an inbox | Must be impossible in production: `OTP_ECHO` is refused when SMTP is set |
 | SPA instead of SSR | No server-side rendering secrets, deployable to any static host, and the API stays the only trusted surface | No SEO, no first-paint from the server; fine for an app behind a login |
-| Dev funding account | Test the whole ledger without Stripe keys | Refused when Stripe is configured, so it cannot ship as free money |
+| Dev funding account | A reviewer funds a wallet in one click, with or without Stripe; every ledger path stays testable | It exists only in demo sign-in mode, so a real deployment has no free money |
 | webauthn-rs, sqlx, axum | Mature, typed, no surprises | A few dependencies is the honest cost of not hand-rolling crypto |
+| Ledger browser behind `LEDGER_VIEW`, off by default | A reviewer can see both legs of every transaction without a role system | Shows every user's payments, so it must never be on by default |
+| Motion only on arrival, chip and tick; balance never animated | Animation explains state, it must not delay the truth of a number | A little less flash |
 
 ---
 
@@ -180,8 +226,15 @@ This is the part of the brief I optimised for: code that can be *checked*.
 5. **Browser end-to-end** (Playwright, real Chromium): two people sign in, move
    money, settle a payment link, and a passkey is registered and used. The
    passkey test drives Chromium's virtual authenticator over CDP, so a full
-   WebAuthn ceremony runs in CI without hardware.
-6. **Static checks**: `cargo build` with no warnings, `cargo clippy`,
+   WebAuthn ceremony runs in CI without hardware. A third test opens `/ledger`,
+   asserts both legs of a transfer and their signs, then filters by handle; it
+   sends from the second browser and waits for the row to arrive with no
+   refresh, which covers the live feed end to end.
+6. **Live updates**: `GET /api/events` is a cursor over `ledger_entries.seq`, so
+   the wallet of the person being paid updates while the payer is still on the
+   payment page. A proxy that buffers until the first chunk would hide the
+   headers, so the stream sends a `ready` comment on connect.
+7. **Static checks**: `cargo build` with no warnings, `cargo clippy`,
    `npm run check` (svelte-check, zero errors), `npm run build`.
 
 What is *not* covered: live Stripe, real email delivery, a real authenticator,
@@ -231,6 +284,7 @@ each one needs a credential or hardware I would not invent.
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | no | Real email; unset means demo mode |
 | `OTP_ECHO` | no | `true` to echo codes; refused when SMTP is set |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | no | Card payments and webhook verification |
+| `LEDGER_VIEW` | no | `true` to serve the demo ledger browser at `/ledger` |
 | `SESSION_TTL_DAYS` | no (30) | Session lifetime |
 | `RP_NAME` | no | Passkey display name |
 

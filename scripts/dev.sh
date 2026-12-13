@@ -6,6 +6,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Optional local secrets (Stripe test key, SMTP) so dev behaves like the deploy.
+if [ -f .env ]; then
+	set -a
+	# shellcheck disable=SC1091
+	. ./.env
+	set +a
+fi
+
 DB_PORT=${DB_PORT:-55432}
 DB_NAME=${DB_NAME:-tlw_dev}
 DB_URL="postgres://postgres:pg@localhost:${DB_PORT}/${DB_NAME}"

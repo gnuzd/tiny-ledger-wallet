@@ -305,6 +305,9 @@ pub(crate) async fn create_checkout_session(
             "line_items[0][price_data][product_data][name]",
             item_name.to_string(),
         ),
+        // Stripe enables Managed Payments on new accounts, and that demands a
+        // product tax code. A wallet top-up is a transfer, not a taxable sale.
+        ("managed_payments[enabled]", "false".to_string()),
     ];
 
     let res = state

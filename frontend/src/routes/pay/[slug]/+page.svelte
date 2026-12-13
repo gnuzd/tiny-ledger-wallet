@@ -4,7 +4,9 @@
 	import { page } from '$app/state';
 	import { ApiError, api, type PublicLink } from '#lib/api';
 	import { formatAmount } from '#lib/money';
+	import { pace } from '#lib/motion';
 	import { session } from '#lib/session.svelte';
+	import { scale } from 'svelte/transition';
 
 	const slug = page.params.slug;
 
@@ -91,7 +93,10 @@
 
 		{#if paid}
 			<div class="card mt-6 p-6">
-				<p class="text-lg font-semibold text-accent">Paid in full</p>
+				<p class="flex items-center gap-2 text-lg font-semibold text-accent">
+					<span class="tick" in:scale={{ duration: pace(240), start: 0.4 }} aria-hidden="true">✓</span>
+					Paid in full
+				</p>
 				<p class="mt-1 text-sm text-muted">
 					@{link.owner_handle} has the money. Both sides have the entry.
 				</p>
