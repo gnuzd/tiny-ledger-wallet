@@ -49,9 +49,11 @@ pub enum ChallengeState {
 /// WebAuthn challenge state between `begin` and `finish`. In memory on purpose:
 /// a challenge lives for minutes, a restart simply makes the user retry, and
 /// keeping the typed state means no serialisation of secrets.
+type Challenge = (ChallengeKind, ChallengeState, Instant);
+
 #[derive(Clone, Default)]
 pub struct ChallengeStore {
-    inner: Arc<Mutex<HashMap<Uuid, (ChallengeKind, ChallengeState, Instant)>>>,
+    inner: Arc<Mutex<HashMap<Uuid, Challenge>>>,
 }
 
 #[derive(Clone, Copy)]

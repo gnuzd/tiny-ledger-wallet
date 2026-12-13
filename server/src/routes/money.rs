@@ -22,7 +22,7 @@ use crate::{
 
 /// One movement is capped at 10,000.00, which keeps a mistyped amount small and
 /// keeps the demo clear of Stripe's test limits.
-pub const MAX_AMOUNT_MINOR: i64 = 1_000_000_00;
+pub const MAX_AMOUNT_MINOR: i64 = 100_000_000;
 const MAX_MEMO_CHARS: usize = 140;
 
 #[derive(Deserialize)]

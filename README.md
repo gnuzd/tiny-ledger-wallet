@@ -1,73 +1,254 @@
 <!-- nexxo-fp: 1713ec09 -->
-# tiny-ledger-wallet
+# Tiny Ledger Wallet
 
-A small wallet: hold a balance, send money to another user, top up by card, and
-share a payment link that anyone can pay by card or from their own wallet. Every
-balance is the sum of entries in a double entry ledger, stored as integer minor
-units.
+A small wallet for the Nexxo technical test: hold a balance, send money to
+another person, top up by card, and share a payment link that anyone can pay by
+card or from their own wallet.
 
-Built for the Nexxo Ventures Technical Lead technical test.
+Every balance is the sum of entries in a double-entry ledger. Amounts are
+integers in minor units, never floats. Every movement is one database
+transaction, and retries cannot post twice.
 
-> Status: in progress. This README is written as the work lands; the sections
-> below are the promised shape, not empty promises.
+- **Stack:** Rust (axum + sqlx) API, PostgreSQL, SvelteKit (static SPA) + Tailwind.
+- **Deployed:** see the repository's release notes or run it in one command (below).
+- **License:** Apache-2.0.
 
-## What it does
-
-- Sign in with a one time code by email, then add a passkey for one tap sign in.
-- Top up your wallet with a card (Stripe Checkout, test mode).
-- Send money to another user by email.
-- Create a payment link; the payer pays by card without an account, or from their
-  wallet balance if they are signed in.
-- See a full history, with every movement traceable to a double entry transaction.
+---
 
 ## Run it
 
+### Production shape, one command
+
 ```sh
-cp infra/.env.example infra/.env
-docker compose -f infra/compose.yaml up --build
-open http://localhost:8080
+cp .env.example .env      # set POSTGRES_PASSWORD and PUBLIC_ORIGIN
+docker compose up -d --build
+open http://localhost:8088
 ```
 
-One command. Postgres, the Rust API, the SvelteKit web app and a single Caddy
-entry point come up together; migrations run at API boot.
+That builds the Rust binary, builds the SPA, starts Postgres, and serves
+everything from one Caddy container that proxies `/api` to the API. Migrations
+run at API boot. Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
+payments; without them the app runs in demo mode (sign-in codes are returned by
+the API and shown on screen; card buttons are hidden).
 
-## Design
+### Development
 
-- **Money is never a float.** Amounts are `BIGINT` minor units with a `currency`
-  column, and every transaction must sum to zero across its entries. The database
-  rejects a one sided transaction, a zero amount, and a mixed currency
-  transaction.
-- **Every flow is one posting function.** Transfers, card top ups, link payments
-  and dev credits all go through the same ledger code, so the invariants cannot
-  be enforced in one path and forgotten in another.
-- **Idempotency is a column, not a retry loop.** Client retries send an
-  `Idempotency-Key`; Stripe webhooks dedupe on `stripe_event_id`. Replaying
-  either returns the original transaction.
-- **Authentication is opaque sessions plus WebAuthn.** The session token is
-  random, stored only as a SHA-256 hash, and sent as an httpOnly `SameSite=Lax`
-  cookie. One time codes are HMAC hashed, single use, short lived and rate
-  limited. Passkeys store only public keys and a signature counter.
+```sh
+scripts/dev.sh
+```
 
-## Decisions and tradeoffs
+Starts a Postgres container, the API on `:8080`, and the SvelteKit dev server on
+`:5173` with `/api` proxied.
 
-Filled in as decisions land. See "Open questions" for what is still unsettled.
+### Tests
 
-## Evaluations and tests
+```sh
+cd server && cargo test            # Stripe signature verification
+scripts/smoke.sh                   # 13 API checks against a fresh database
+cd frontend && npx playwright test # two-party transfer, link payment, passkey
+```
 
-Filled in as the suite lands.
+`scripts/smoke.sh` expects the API on `:8080` (override with `BASE_URL`) and a
+throwaway database. It signs in via the OTP dev echo, so run it with `OTP_ECHO`
+on.
 
-## Agent log
+---
 
-Every task is recorded in `agent-log/`. The README notes where the human had to
-step in.
+## Scope
 
-## Open questions
+**In:** email one-time-code sign-in, passkeys, wallet balance, peer-to-peer
+transfer, card top-up (Stripe Checkout) behind a webhook, payment links paid by
+wallet or card, history, demo funding for testing without Stripe, session
+management, rate limits.
 
-- Deploy domain for the WebAuthn `rp_id` and the Stripe webhook URL.
-- SMTP credentials for the deployed demo (until then, one time codes are printed
-  to the API log and shown on screen under a DEV MODE banner).
-- Stripe test keys for the deployed demo.
+**Out on purpose:** multi-currency, refunds and disputes, KYC, pooling
+merchants, email templates, admin tooling, SMS. Each is a product on its own and
+none of them makes the ledger more trustworthy.
+
+The topic is the wallet option from the brief. I picked it because the wallet
+forces the hard part (a ledger that cannot disagree with itself) instead of
+hiding it behind a checkout redirect.
+
+---
+
+## Architecture
+
+```
+browser ──▶ Caddy :80 ──▶ /api/*  ──▶ Rust API (axum) ──▶ PostgreSQL
+                    └────▶ SPA (SvelteKit static build)
+```
+
+- `server/` — axum API. `ledger.rs` is the only code that writes money.
+  `auth/` is sessions, OTP, passkeys. `stripe.rs` is the card path.
+- `frontend/` — SvelteKit SPA (`ssr = false`, static adapter). Talks to the API
+  on the same origin via Caddy, or through the vite proxy in development.
+- `server/migrations/` — schema plus the database-level invariants.
+- `scripts/smoke.sh`, `frontend/e2e/` — the checks described above.
+- `docs/api.md` — endpoint contract.
+- `agent-log/` — one file per task, written by the agent that did it.
+
+### Money model
+
+- Amounts are `BIGINT` minor units plus an ISO currency. `serde` rejects floats,
+  and the API validates `amount_minor > 0` and a maximum.
+- A transaction is a row in `ledger_transactions`; money moves as rows in
+  `ledger_entries`. The database enforces the rules a bug could otherwise break:
+  a deferred constraint trigger rejects a transaction whose entries do not sum to
+  zero, entries are append-only (an `UPDATE` or `DELETE` raises), amounts are
+  never zero, and a transaction's currency must match its accounts.
+- Balances are derived, not stored: `sum(amount_minor)` over an account's
+  entries. A transfer locks every account it touches `FOR UPDATE`, in id order,
+  and checks the balance under that lock, so two concurrent transfers cannot both
+  spend the last dollar and two transfers cannot deadlock each other.
+- Idempotency is a table, not a retry loop. `POST /api/transfers` and link
+  payments require an `Idempotency-Key`, scoped to the user who sent it (two
+  people may pick the same key); a replay returns the original response with
+  `idempotent-replayed: true`, and a replay with a different body is a 409.
+  Stripe events dedupe on `stripe_event_id`.
+
+### Authentication
+
+Two ways in, one session.
+
+- **One-time code by email.** Six digits from a CSPRNG, hashed with HMAC-SHA256
+  under a fresh random salt and stored as `salt:hash`, so the database never
+  holds a code. Five-minute lifetime, single use, five wrong tries burn it, one
+  request per 30 seconds and five per hour per email. The comparison is
+  constant-time (`subtle::ConstantTimeEq`).
+- **Passkeys (WebAuthn).** Registration and sign-in are both challenge-response,
+  and the challenge lives server-side in memory, bound to the caller, single use.
+  Only the public key, credential id, and counter are stored. Sign-in requires
+  user verification, and the origin and `rp_id` come from `PUBLIC_ORIGIN`.
+- **Sessions.** 32 random bytes, hex, returned once as an `HttpOnly`,
+  `SameSite=Lax`, `Secure`-in-production cookie. The database stores only
+  `sha256(token)`, so a database leak does not hand out live sessions. Logging
+  out deletes the row.
+
+Why not passwords: they would add a credential database, reset flows, and
+phishing surface, and the brief asks for simple sign-in. Why not magic links:
+they leak through referrers and mail scanners, and they are slower on mobile than
+six digits.
+
+Why not stateless JWTs: sessions here must be revocable in one row, and the API
+is a single service, so the database lookup is cheaper than the key rotation
+story.
+
+### Card payments
+
+Stripe Checkout, server-created, with `client_reference_id` pointing at our
+session row. The webhook verifies the signature with a five-minute tolerance and
+dedupes on `stripe_event_id`, then posts to the ledger exactly like a transfer.
+A `/api/topups/sync` fallback covers a missed webhook by asking Stripe for the
+session state.
+
+The card path is **not** exercised against live Stripe in CI. What is tested:
+signature verification (valid, tampered, stale) and the ledger side of a
+settlement. Tracked as a known gap below.
+
+---
+
+## Decisions and trade-offs
+
+| Decision | Why | Cost |
+| --- | --- | --- |
+| One Postgres, one API, no microservices | The invariant that matters (entries sum to zero) lives in one place; one process keeps it honest | Scales vertically before it scales horizontally |
+| Ledger invariants in the database, not only in Rust | A bug or a bad migration cannot create money | Triggers are harder to evolve than application code |
+| Balance derived from entries | One source of truth; a reconcile script is impossible | Balance reads are a sum, which is fine at this size and can be cached later |
+| Idempotency-Key required on money POSTs | Retries are normal; double-posting is not | Clients must generate keys |
+| OTP echo in demo mode | Lets the reviewer (and the tests) use the app without an inbox | Must be impossible in production: `OTP_ECHO` is refused when SMTP is set |
+| SPA instead of SSR | No server-side rendering secrets, deployable to any static host, and the API stays the only trusted surface | No SEO, no first-paint from the server; fine for an app behind a login |
+| Dev funding account | Test the whole ledger without Stripe keys | Refused when Stripe is configured, so it cannot ship as free money |
+| webauthn-rs, sqlx, axum | Mature, typed, no surprises | A few dependencies is the honest cost of not hand-rolling crypto |
+
+---
+
+## Evaluations and checks
+
+This is the part of the brief I optimised for: code that can be *checked*.
+
+1. **Database invariants** (SQL, in `scripts/smoke.sh` and the ledger tests):
+   every transaction sums to zero, every account balance equals the sum of its
+   entries, no negative balance, entries immutable.
+2. **API smoke** (`scripts/smoke.sh`): sign-in, top-up, transfer, replay,
+   overdraft, payment link, double payment, anonymous access. Fails loudly on the
+   first mismatch.
+3. **Concurrency**: eight parallel transfers from a balance that only affords
+   two; exactly two succeed, six get `insufficient_funds`, and the balance is
+   exactly right afterwards.
+4. **Unit tests**: Stripe signature verification (valid, tampered, stale);
+   money formatting and parsing are covered by the browser suite.
+5. **Browser end-to-end** (Playwright, real Chromium): two people sign in, move
+   money, settle a payment link, and a passkey is registered and used. The
+   passkey test drives Chromium's virtual authenticator over CDP, so a full
+   WebAuthn ceremony runs in CI without hardware.
+6. **Static checks**: `cargo build` with no warnings, `cargo clippy`,
+   `npm run check` (svelte-check, zero errors), `npm run build`.
+
+What is *not* covered: live Stripe, real email delivery, a real authenticator,
+and load beyond a few dozen concurrent requests. The honest reason is time, and
+each one needs a credential or hardware I would not invent.
+
+---
+
+## How the agents were used
+
+- The work was planned first (schema, ledger API, auth, payments, frontend,
+  deployment) and then executed in slices, each slice verified before the next:
+  compile, then the API against a real database, then the browser.
+- The repository rules in `AGENTS.md` were the contract: fingerprint every file,
+  write a log per task, mark every commit with the tool and model.
+- `agent-log/` holds one file per finished task with the model, the files, and
+  how the work was checked. Commit messages end with `Agent: <tool> / <model>`.
+- Where the human had to step in: the replay path returned 500 until the
+  unique-violation case was wrapped in a savepoint; SvelteKit 3 removed `$lib`
+  and the agent kept using it; the WebAuthn payload arrives wrapped in
+  `publicKey`; and a bodyless POST silently became a GET until the method was
+  made explicit. All four are in the logs. That is the pattern: agents are fast
+  at producing plausible code and blind to state that only exists at runtime, so
+  every slice ended with something executing it.
+
+### What I would do with more time
+
+- Live Stripe test-mode run, with a recorded webhook replay fixture.
+- Load test the transfer path (the concurrency test is 8 goroutines, not a
+  benchmark).
+- Refresh-token rotation and a session list ("sign out everywhere").
+- Refunds and reversals as compensating transactions, not edits.
+- Per-account statement export (CSV) from the ledger, not the API view.
+- A CI workflow that runs the fingerprint check, `cargo test`, the smoke script
+  against a service container, and the Playwright suite against a deployed
+  preview.
+
+---
+
+## Environment
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres connection string |
+| `PUBLIC_ORIGIN` | yes | Public URL; drives cookies, passkey `rp_id`, link URLs |
+| `PORT` | no (8080) | API port |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | no | Real email; unset means demo mode |
+| `OTP_ECHO` | no | `true` to echo codes; refused when SMTP is set |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | no | Card payments and webhook verification |
+| `SESSION_TTL_DAYS` | no (30) | Session lifetime |
+| `RP_NAME` | no | Passkey display name |
+
+---
+
+## Security notes
+
+- No secrets in the repository; `.env` is ignored.
+- Cookies: `HttpOnly`, `SameSite=Lax`, `Secure` when `PUBLIC_ORIGIN` is https,
+  path `/`, and a session id that is stored hashed.
+- Rate limits per IP and per identity on OTP, sign-in, transfers, and dev credit.
+- The API never returns a stack trace or an SQL error; every error is mapped to a
+  code and a message.
+- `Content-Type: application/json` is required on writes, and no wildcard CORS.
+  The SPA is same-origin.
+- The Caddy container sends `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
 
 ## License
 
-Apache-2.0. See `LICENSE`.
+Apache-2.0, see `LICENSE`.

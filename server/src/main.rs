@@ -13,7 +13,7 @@ mod state;
 
 /// Any migration run must hold this lock, so two starting containers cannot
 /// race each other through the same schema change.
-const MIGRATION_LOCK: i64 = 0x746c_77;
+const MIGRATION_LOCK: i64 = 0x0074_6c77;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

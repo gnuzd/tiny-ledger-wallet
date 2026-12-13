@@ -1,0 +1,53 @@
+# nexxo-fp: e8796ab3
+# Tiny Ledger Wallet: Postgres, the Rust API, and the Caddy-served SPA.
+# `docker compose up -d --build` is the whole deployment.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tlw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: tlw
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tlw -d tlw']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tlw:${POSTGRES_PASSWORD}@db:5432/tlw
+      PORT: 8080
+      # The public URL the browser uses. Passkey rp_id and cookies derive from it.
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required, e.g. https://wallet.example.com}
+      RUST_LOG: server=info,tower_http=info
+      # Mail. Without SMTP the API runs in demo mode and echoes sign-in codes.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@localhost}
+      OTP_ECHO: ${OTP_ECHO:-}
+      # Stripe. Leave unset to run without card payments.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '${WEB_PORT:-8088}:80'
+
+volumes:
+  db:

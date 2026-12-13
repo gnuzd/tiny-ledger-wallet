@@ -4,7 +4,7 @@
 # broken expectation.
 set -euo pipefail
 
-BASE="${BASE:-http://localhost:8099}"
+BASE="${BASE:-http://localhost:8080}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
