@@ -48,10 +48,12 @@ export function passkeysSupported(): boolean {
 
 /** Adds a passkey to the signed-in account. Throws on dismissal. */
 export async function registerPasskey(): Promise<void> {
-	const begin = await api<{ challenge_id: string; options: CreationOptionsJSON }>(
-		'/api/auth/passkey/register/begin'
+	// webauthn-rs wraps the payload the way `navigator.credentials` expects it.
+	const begin = await api<{ challenge_id: string; options: { publicKey: CreationOptionsJSON } }>(
+		'/api/auth/passkey/register/begin',
+		{ method: 'POST' }
 	);
-	const options = begin.options;
+	const options = begin.options.publicKey;
 
 	const publicKey: PublicKeyCredentialCreationOptions = {
 		...options,
@@ -88,11 +90,11 @@ export async function registerPasskey(): Promise<void> {
 
 /** Signs in with a passkey already bound to the email. Throws on dismissal. */
 export async function signInWithPasskey(email: string): Promise<void> {
-	const begin = await api<{ challenge_id: string; options: RequestOptionsJSON }>(
+	const begin = await api<{ challenge_id: string; options: { publicKey: RequestOptionsJSON } }>(
 		'/api/auth/passkey/login/begin',
 		{ body: { email } }
 	);
-	const options = begin.options;
+	const options = begin.options.publicKey;
 
 	const publicKey: PublicKeyCredentialRequestOptions = {
 		...options,

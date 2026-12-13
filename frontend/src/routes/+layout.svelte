@@ -3,7 +3,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { session } from '$lib/session.svelte';
+	import { session } from '#lib/session.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();

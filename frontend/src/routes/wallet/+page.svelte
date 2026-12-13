@@ -9,9 +9,9 @@
 		type LedgerItem,
 		type PaymentLink,
 		type TransferResult
-	} from '$lib/api';
-	import { formatAmount, parseAmount, whenLabel } from '$lib/money';
-	import { session } from '$lib/session.svelte';
+	} from '#lib/api';
+	import { formatAmount, parseAmount, whenLabel } from '#lib/money';
+	import { session } from '#lib/session.svelte';
 
 	type Mode = 'send' | 'topup' | 'request' | null;
 

@@ -2,9 +2,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api, ApiError } from '$lib/api';
-	import { session } from '$lib/session.svelte';
-	import { passkeysSupported, signInWithPasskey } from '$lib/webauthn';
+	import { api, ApiError } from '#lib/api';
+	import { session } from '#lib/session.svelte';
+	import { passkeysSupported, signInWithPasskey } from '#lib/webauthn';
 
 	let step = $state<'email' | 'code'>('email');
 	let email = $state('');

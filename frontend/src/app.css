@@ -98,6 +98,10 @@
 	.btn-ghost:hover:not(:disabled) {
 		background: #f1eee7;
 	}
+	.btn-small {
+		padding: 0.25rem 0.6rem;
+		font-size: 0.75rem;
+	}
 	.chip {
 		display: inline-flex;
 		align-items: center;
