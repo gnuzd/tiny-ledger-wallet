@@ -15,6 +15,7 @@ use crate::{
 
 pub mod auth;
 pub mod events;
+pub mod ledger_view;
 pub mod links;
 pub mod money;
 pub mod stripe;
@@ -26,6 +27,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/api/auth", auth::router())
         .route("/api/ledger", get(money::list))
         .route("/api/events", get(events::stream))
+        .route("/api/ledger/all", get(ledger_view::all))
         .route("/api/transfers", post(money::transfer))
         .route("/api/dev/credit", post(money::dev_credit))
         .route("/api/topups", post(stripe::create_topup))
@@ -57,6 +59,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
         "ok": true,
         "stripe": state.cfg.stripe().is_some(),
         "email": if state.cfg.smtp.is_some() { "smtp" } else { "dev" },
+        "ledger_view": state.cfg.ledger_view,
     }))
 }
 

@@ -89,3 +89,21 @@ export type PublicLink = {
 	status: LinkStatus;
 	owner_handle: string;
 };
+
+export type Health = { ok: boolean; stripe: boolean; email: string; ledger_view?: boolean };
+
+export type LedgerLeg = { account: string; amount_minor: number };
+
+export type LedgerTransaction = {
+	id: string;
+	kind: string;
+	memo: string;
+	created_at: string;
+	entries: LedgerLeg[];
+	sum_minor: number;
+};
+
+/** Every transaction with both legs, for the demo-only ledger browser. */
+export function ledgerAll(kind?: string): Promise<{ items: LedgerTransaction[] }> {
+	return api(`/api/ledger/all${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`);
+}

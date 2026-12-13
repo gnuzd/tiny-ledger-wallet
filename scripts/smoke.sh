@@ -78,4 +78,8 @@ code="$(status -X POST "$BASE/api/transfers" -H 'content-type: application/json'
   -H 'idempotency-key: e2e-anon-1' -d "{\"to_email\":\"$bob_email\",\"amount_minor\":1}")"
 expect "anonymous transfer is refused" "$code" "401"
 
+# The ledger browser is a demo switch: the smoke server runs without it.
+code="$(status -b "$tmp/alice" "$BASE/api/ledger/all")"
+expect "ledger browser is off by default" "$code" "404"
+
 echo "all smoke checks passed"

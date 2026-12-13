@@ -17,6 +17,8 @@ pub struct Config {
     pub stripe_webhook_secret: Option<String>,
     pub session_ttl_days: i32,
     pub secure_cookies: bool,
+    /// Demo-only: expose the global ledger browser. Off unless asked for.
+    pub ledger_view: bool,
 }
 
 #[derive(Debug)]
@@ -93,6 +95,7 @@ impl Config {
             smtp,
             stripe_key,
             stripe_webhook_secret,
+            ledger_view: var("LEDGER_VIEW").map_or(Ok(false), |v| parse_bool("LEDGER_VIEW", &v))?,
         })
     }
 
@@ -100,8 +103,10 @@ impl Config {
         self.stripe_key.as_deref()
     }
 
+    /// Demo money is a property of demo sign-in, not of Stripe: a reviewer with
+    /// a live test key should still be able to fund a wallet in one click.
     pub fn dev_credit_enabled(&self) -> bool {
-        self.stripe_key.is_none()
+        self.otp_echo
     }
 }
 

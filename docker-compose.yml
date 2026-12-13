@@ -40,6 +40,8 @@ services:
       # Stripe. Leave unset to run without card payments.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Demo only: serves the global ledger browser at /ledger.
+      LEDGER_VIEW: ${LEDGER_VIEW:-}
 
   web:
     build: ./frontend

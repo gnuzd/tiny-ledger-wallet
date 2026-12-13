@@ -125,3 +125,62 @@ test('a passkey is added and used to sign in', async ({ browser, baseURL }) => {
 
 	await context.close();
 });
+
+test('the ledger browser shows both legs of a transfer and follows it live', async ({ browser }) => {
+	const alice = await browser.newContext();
+	const bob = await browser.newContext();
+	const a = await alice.newPage();
+	const b = await bob.newPage();
+
+	const aliceEmail = `ledger-alice-${stamp}@example.com`;
+	const bobEmail = `ledger-bob-${stamp}@example.com`;
+
+	await signIn(a, aliceEmail);
+	await signIn(b, bobEmail);
+
+	await a.getByRole('button', { name: 'Add money' }).click();
+	await a.getByLabel('Amount').last().fill('50.00');
+	await a.getByRole('button', { name: 'Add demo money' }).click();
+	await expectBalance(a, '$50.00');
+
+	await a.goto('/ledger');
+	await expect(a.getByRole('heading', { name: 'The ledger' })).toBeVisible();
+	await expect(a.getByText('live')).toBeVisible();
+
+	// Bob sends while Alice has the ledger open: no refresh, the row arrives.
+	await b.getByRole('button', { name: 'Add money' }).click();
+	await b.getByLabel('Amount').last().fill('10.00');
+	await b.getByRole('button', { name: 'Add demo money' }).click();
+	await expect(b.getByText('Added $10.00 of demo money.')).toBeVisible();
+	await expectBalance(b, '$10.00');
+	await b.getByRole('button', { name: 'Send' }).first().click();
+	await b.getByLabel('Recipient email').fill(aliceEmail);
+	await b.getByLabel('Amount').first().fill('4.20');
+	const memo = `ledger ${stamp}`;
+	await b.getByLabel('Note (optional)').fill(memo);
+	await b.locator('form').getByRole('button', { name: 'Send' }).click();
+	await expect(b.getByText('Sent $4.20.')).toBeVisible();
+
+	await expect(a.getByText(memo)).toBeVisible({ timeout: 10_000 });
+	// Both legs, and the pair cancels out.
+	const row = a.locator('article').filter({ hasText: memo });
+	await expect(row.getByText('+$4.20')).toBeVisible();
+	await expect(row.getByText('-$4.20')).toBeVisible();
+	await expect(a.getByText(/Legs do not sum to zero/)).toHaveCount(0);
+
+	// Handles are truncated server-side, so filter by what bob's page shows.
+	const bobHandle = ((await b.getByText(/^@.+ · USD$/).textContent()) ?? '')
+		.split(' ')[0]
+		.replace('@', '');
+	expect(bobHandle).toMatch(/^ledger-bob/);
+
+	const articles = a.locator('article');
+	const total = await articles.count();
+	await a.getByLabel('Filter by handle').fill(bobHandle);
+	await expect.poll(() => articles.count()).toBeLessThan(total);
+	expect(await articles.count()).toBeGreaterThan(0);
+	for (let i = 0; i < (await articles.count()); i++) {
+		expect(await articles.nth(i).textContent()).toContain(bobHandle);
+	}
+});
+
