@@ -83,6 +83,15 @@
 		}
 	});
 
+	// The server pushes once per new entry, so a payer finishing on another
+	// device shows up here without a refresh or a poll interval.
+	$effect(() => {
+		if (!session.user) return;
+		const live = new EventSource('/api/events');
+		live.addEventListener('entry', () => load().catch(() => {}));
+		return () => live.close();
+	});
+
 	function open(next: Mode) {
 		mode = mode === next ? null : next;
 		error = null;

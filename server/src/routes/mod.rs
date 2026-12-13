@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub mod auth;
+pub mod events;
 pub mod links;
 pub mod money;
 pub mod stripe;
@@ -24,6 +25,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/me", get(me))
         .nest("/api/auth", auth::router())
         .route("/api/ledger", get(money::list))
+        .route("/api/events", get(events::stream))
         .route("/api/transfers", post(money::transfer))
         .route("/api/dev/credit", post(money::dev_credit))
         .route("/api/topups", post(stripe::create_topup))

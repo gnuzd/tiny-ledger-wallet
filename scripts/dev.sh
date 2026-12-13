@@ -26,6 +26,9 @@ elif ! docker inspect -f '{{.State.Running}}' tlw-dev | grep -q true; then
 	sleep 2
 fi
 
+echo '→ stamping fingerprints (migrations must be stamped before they run)'
+./scripts/nexxo-fp.sh > /dev/null
+
 echo '→ building and starting the API'
 cargo build --manifest-path server/Cargo.toml
 DATABASE_URL="$DB_URL" PORT=8080 PUBLIC_ORIGIN=http://localhost:5173 RUST_LOG=server=info \

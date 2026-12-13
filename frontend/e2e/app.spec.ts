@@ -73,8 +73,8 @@ test('two people move money and settle a payment link', async ({ browser }) => {
 	await b.getByRole('button', { name: 'Pay from your wallet' }).click();
 	await expect(b.getByText('Paid in full')).toBeVisible();
 
-	await a.goto('/wallet');
-	await expect(a.locator('.chip', { hasText: 'paid' })).toBeVisible();
+	// No navigation: the live feed pushes Bob's payment into Alice's open wallet.
+	await expect(a.locator('.chip', { hasText: 'paid' })).toBeVisible({ timeout: 15_000 });
 	await expectBalance(a, '$44.50');
 	await b.goto('/wallet');
 	await expectBalance(b, '$5.50');

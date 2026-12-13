@@ -105,6 +105,23 @@ ledger entries. A second attempt is `409 link_not_open`.
 `…async_payment_succeeded`). The credit is keyed on the event id, so a duplicate
 delivery is a no-op. Unknown event types return `200` so Stripe stops retrying.
 
+## Live updates
+
+`GET /api/events` — `text/event-stream`, authenticated, one connection per open
+wallet page. An event is a signal, not the data:
+
+```
+event: entry
+data: {"seq": 42}
+```
+
+`seq` is the highest `ledger_entries.seq` in the caller's wallet. When it moves,
+the client refetches `/ledger` and `/me`; nothing is rendered from the event
+itself, so the stream cannot disagree with the list. A comment ping every 15s
+keeps proxies from closing an idle stream. The server checks once a second per
+connection (`shortcut:` in `server/src/routes/events.rs`: move to
+`LISTEN`/`NOTIFY` before running thousands of streams per process).
+
 ## Health
 
 `GET /api/health` → `200 {ok: true, stripe: bool, email: "smtp" | "dev"}`. Used by
