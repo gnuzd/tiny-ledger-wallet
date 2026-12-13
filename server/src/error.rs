@@ -68,9 +68,9 @@ impl AppError {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound(_) | Self::WebhookDisabled => StatusCode::NOT_FOUND,
-            Self::InsufficientFunds(_)
-            | Self::IdempotencyConflict
-            | Self::LinkNotOpen => StatusCode::CONFLICT,
+            Self::InsufficientFunds(_) | Self::IdempotencyConflict | Self::LinkNotOpen => {
+                StatusCode::CONFLICT
+            }
             Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::StripeNotConfigured => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -95,7 +95,10 @@ impl IntoResponse for AppError {
         if let Self::RateLimited(seconds) = self {
             res.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,
-                seconds.to_string().parse().expect("integer is a header value"),
+                seconds
+                    .to_string()
+                    .parse()
+                    .expect("integer is a header value"),
             );
         }
         res

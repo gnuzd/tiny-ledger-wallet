@@ -42,7 +42,12 @@ pub fn router(state: AppState) -> Router {
 
 /// Public origin without a trailing slash, for links and redirects.
 pub fn origin(state: &AppState) -> String {
-    state.cfg.public_origin.as_str().trim_end_matches('/').to_string()
+    state
+        .cfg
+        .public_origin
+        .as_str()
+        .trim_end_matches('/')
+        .to_string()
 }
 
 async fn health(State(state): State<AppState>) -> Json<Value> {

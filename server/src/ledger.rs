@@ -74,7 +74,9 @@ pub async fn post(tx: &mut Transaction<'_, Postgres>, p: Posting<'_>) -> AppResu
     // A savepoint, because a unique violation poisons the whole transaction:
     // rolling back to here leaves the caller's transaction usable and the
     // failed insert invisible.
-    sqlx::query("SAVEPOINT ledger_post").execute(&mut **tx).await?;
+    sqlx::query("SAVEPOINT ledger_post")
+        .execute(&mut **tx)
+        .await?;
 
     let inserted = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO ledger_transactions
@@ -191,10 +193,12 @@ async fn replay(
         .fetch_optional(&mut **tx)
         .await?
     } else if let Some(event) = stripe_event_id {
-        sqlx::query("SELECT id, request_fingerprint FROM ledger_transactions WHERE stripe_event_id = $1")
-            .bind(event)
-            .fetch_optional(&mut **tx)
-            .await?
+        sqlx::query(
+            "SELECT id, request_fingerprint FROM ledger_transactions WHERE stripe_event_id = $1",
+        )
+        .bind(event)
+        .fetch_optional(&mut **tx)
+        .await?
     } else {
         None
     };

@@ -37,6 +37,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
+      - run: cargo fmt --check
+        working-directory: server
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: server
       - run: cargo test

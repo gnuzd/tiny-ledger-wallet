@@ -30,8 +30,8 @@ pub struct Smtp {
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
-        let database_url =
-            var("DATABASE_URL").ok_or("DATABASE_URL is required, e.g. postgres://user:pass@host/db")?;
+        let database_url = var("DATABASE_URL")
+            .ok_or("DATABASE_URL is required, e.g. postgres://user:pass@host/db")?;
 
         let public_origin = Url::parse(
             &var("PUBLIC_ORIGIN").unwrap_or_else(|| "http://localhost:8080".to_string()),
@@ -46,7 +46,8 @@ impl Config {
         let smtp = match var("SMTP_HOST") {
             Some(host) => Some(Smtp {
                 port: var("SMTP_PORT").map_or(Ok(587), |p| {
-                    p.parse().map_err(|_| format!("SMTP_PORT is not a port: {p}"))
+                    p.parse()
+                        .map_err(|_| format!("SMTP_PORT is not a port: {p}"))
                 })?,
                 username: var("SMTP_USERNAME"),
                 password: var("SMTP_PASSWORD"),
@@ -81,7 +82,8 @@ impl Config {
             })?,
             secure_cookies: public_origin.scheme() == "https",
             session_ttl_days: var("SESSION_TTL_DAYS").map_or(Ok(30), |v| {
-                v.parse().map_err(|_| format!("SESSION_TTL_DAYS is not a number: {v}"))
+                v.parse()
+                    .map_err(|_| format!("SESSION_TTL_DAYS is not a number: {v}"))
             })?,
             rp_name: var("RP_NAME").unwrap_or_else(|| "Tiny Ledger Wallet".to_string()),
             database_url,

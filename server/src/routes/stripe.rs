@@ -46,7 +46,10 @@ pub async fn create_topup(
         checkout_id,
         amount,
         "Wallet top up",
-        &format!("{}/wallet?topup=done&session_id={{CHECKOUT_SESSION_ID}}", origin(&state)),
+        &format!(
+            "{}/wallet?topup=done&session_id={{CHECKOUT_SESSION_ID}}",
+            origin(&state)
+        ),
         &format!("{}/wallet?topup=cancelled", origin(&state)),
     )
     .await?;
@@ -92,13 +95,13 @@ pub async fn sync_topup(
         return Err(AppError::NotFound("checkout".into()));
     }
 
-    let key = state
-        .cfg
-        .stripe()
-        .ok_or(AppError::StripeNotConfigured)?;
+    let key = state.cfg.stripe().ok_or(AppError::StripeNotConfigured)?;
     let session = state
         .http
-        .get(format!("{STRIPE_API}/checkout/sessions/{}", body.session_id))
+        .get(format!(
+            "{STRIPE_API}/checkout/sessions/{}",
+            body.session_id
+        ))
         .bearer_auth(key)
         .send()
         .await?
@@ -243,18 +246,26 @@ pub async fn settle_checkout(
             stripe_event_id: event_id,
             fingerprint: Some(&fingerprint),
             legs: &[
-                Leg { account_id: clearing, amount_minor: -amount },
-                Leg { account_id: target, amount_minor: amount },
+                Leg {
+                    account_id: clearing,
+                    amount_minor: -amount,
+                },
+                Leg {
+                    account_id: target,
+                    amount_minor: amount,
+                },
             ],
         },
     )
     .await?;
 
-    sqlx::query("UPDATE checkouts SET status = 'paid', paid_at = now(), transaction_id = $2 WHERE id = $1")
-        .bind(checkout_id)
-        .bind(posted.id())
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE checkouts SET status = 'paid', paid_at = now(), transaction_id = $2 WHERE id = $1",
+    )
+    .bind(checkout_id)
+    .bind(posted.id())
+    .execute(&mut *tx)
+    .await?;
 
     if let Some(link_id) = link_id {
         sqlx::query(
@@ -279,10 +290,7 @@ pub(crate) async fn create_checkout_session(
     success_url: &str,
     cancel_url: &str,
 ) -> AppResult<(String, String)> {
-    let key = state
-        .cfg
-        .stripe()
-        .ok_or(AppError::StripeNotConfigured)?;
+    let key = state.cfg.stripe().ok_or(AppError::StripeNotConfigured)?;
     let currency = CURRENCY.to_ascii_lowercase();
     let form = vec![
         ("mode", "payment".to_string()),
@@ -292,10 +300,7 @@ pub(crate) async fn create_checkout_session(
         ("metadata[checkout_id]", checkout_id.to_string()),
         ("line_items[0][quantity]", "1".to_string()),
         ("line_items[0][price_data][currency]", currency),
-        (
-            "line_items[0][price_data][unit_amount]",
-            amount.to_string(),
-        ),
+        ("line_items[0][price_data][unit_amount]", amount.to_string()),
         (
             "line_items[0][price_data][product_data][name]",
             item_name.to_string(),
@@ -346,14 +351,17 @@ fn verify_signature(
             _ => {}
         }
     }
-    let timestamp = timestamp.ok_or_else(|| AppError::Invalid("Stripe-Signature has no timestamp".into()))?;
+    let timestamp =
+        timestamp.ok_or_else(|| AppError::Invalid("Stripe-Signature has no timestamp".into()))?;
     if (Utc::now().timestamp() - timestamp).abs() > tolerance_seconds {
         return Err(AppError::Invalid(
             "Stripe-Signature timestamp is outside the tolerance".into(),
         ));
     }
     if given.is_empty() {
-        return Err(AppError::Invalid("Stripe-Signature has no v1 signature".into()));
+        return Err(AppError::Invalid(
+            "Stripe-Signature has no v1 signature".into(),
+        ));
     }
 
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())

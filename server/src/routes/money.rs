@@ -78,8 +78,11 @@ pub async fn list(
         })
         .collect();
 
-    let next_cursor = (items.len() as i64 == limit).then(|| rows.last().map(|r| r.get::<i64, _>("entry_id")));
-    Ok(Json(json!({ "items": items, "next_cursor": next_cursor.flatten() })))
+    let next_cursor =
+        (items.len() as i64 == limit).then(|| rows.last().map(|r| r.get::<i64, _>("entry_id")));
+    Ok(Json(
+        json!({ "items": items, "next_cursor": next_cursor.flatten() }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -98,10 +101,11 @@ pub async fn transfer(
     let amount = valid_amount(body.amount_minor)?;
     let memo = clean_memo(body.memo.as_deref())?;
     let key = required_idempotency_key(&headers)?;
-    if !state
-        .limits
-        .allow(&format!("transfer:{}", user.id), 20, Duration::from_secs(60))
-    {
+    if !state.limits.allow(
+        &format!("transfer:{}", user.id),
+        20,
+        Duration::from_secs(60),
+    ) {
         return Err(AppError::RateLimited(60));
     }
 
@@ -136,8 +140,14 @@ pub async fn transfer(
             stripe_event_id: None,
             fingerprint: Some(&fingerprint),
             legs: &[
-                Leg { account_id: from, amount_minor: -amount },
-                Leg { account_id: to, amount_minor: amount },
+                Leg {
+                    account_id: from,
+                    amount_minor: -amount,
+                },
+                Leg {
+                    account_id: to,
+                    amount_minor: amount,
+                },
             ],
         },
     )
@@ -193,8 +203,14 @@ pub async fn dev_credit(
             stripe_event_id: None,
             fingerprint: Some(&fingerprint),
             legs: &[
-                Leg { account_id: funding, amount_minor: -amount },
-                Leg { account_id: wallet, amount_minor: amount },
+                Leg {
+                    account_id: funding,
+                    amount_minor: -amount,
+                },
+                Leg {
+                    account_id: wallet,
+                    amount_minor: amount,
+                },
             ],
         },
     )

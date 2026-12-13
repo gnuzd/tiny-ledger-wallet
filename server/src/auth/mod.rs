@@ -98,7 +98,11 @@ pub async fn create_session(
 }
 
 pub fn session_cookie(state: &AppState, token: &str) -> HeaderValue {
-    cookie_header(token, state.cfg.session_ttl_days * 86_400, state.cfg.secure_cookies)
+    cookie_header(
+        token,
+        state.cfg.session_ttl_days * 86_400,
+        state.cfg.secure_cookies,
+    )
 }
 
 pub fn clear_cookie(state: &AppState) -> HeaderValue {
@@ -107,11 +111,9 @@ pub fn clear_cookie(state: &AppState) -> HeaderValue {
 
 fn cookie_header(value: &str, max_age: i32, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
-    format!(
-        "{SESSION_COOKIE}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}"
-    )
-    .parse()
-    .expect("cookie header is valid")
+    format!("{SESSION_COOKIE}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}")
+        .parse()
+        .expect("cookie header is valid")
 }
 
 pub fn session_token(headers: &axum::http::HeaderMap) -> Option<String> {
@@ -147,11 +149,13 @@ pub fn random_bytes(len: usize) -> Vec<u8> {
 pub fn normalize_email(raw: &str) -> AppResult<String> {
     let email = raw.trim().to_ascii_lowercase();
     let valid = email.len() <= 254
-        && email
-            .split_once('@')
-            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.contains('@'));
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && domain.contains('.') && !domain.contains('@')
+        });
     if !valid {
-        return Err(AppError::Invalid("that does not look like an email address".into()));
+        return Err(AppError::Invalid(
+            "that does not look like an email address".into(),
+        ));
     }
     Ok(email)
 }
@@ -231,5 +235,9 @@ fn handle_base(email: &str) -> String {
         .take(16)
         .collect::<String>()
         .to_ascii_lowercase();
-    if cleaned.len() >= 3 { cleaned } else { format!("user{cleaned}") }
+    if cleaned.len() >= 3 {
+        cleaned
+    } else {
+        format!("user{cleaned}")
+    }
 }

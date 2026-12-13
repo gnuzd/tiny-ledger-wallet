@@ -54,12 +54,11 @@ pub async fn register_begin(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
-    let exclude: Vec<Vec<u8>> = sqlx::query_scalar(
-        "SELECT credential_id FROM webauthn_credentials WHERE user_id = $1",
-    )
-    .bind(user.id)
-    .fetch_all(&state.db)
-    .await?;
+    let exclude: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT credential_id FROM webauthn_credentials WHERE user_id = $1")
+            .bind(user.id)
+            .fetch_all(&state.db)
+            .await?;
 
     let (options, registration) = state
         .webauthn
@@ -71,10 +70,13 @@ pub async fn register_begin(
         )
         .map_err(|e| AppError::Internal(format!("webauthn registration: {e}")))?;
 
-    let challenge_id = state
-        .challenges
-        .put(ChallengeKind::Register(user.id), ChallengeState::Register(registration));
-    Ok(Json(json!({ "challenge_id": challenge_id, "options": options })))
+    let challenge_id = state.challenges.put(
+        ChallengeKind::Register(user.id),
+        ChallengeState::Register(registration),
+    );
+    Ok(Json(
+        json!({ "challenge_id": challenge_id, "options": options }),
+    ))
 }
 
 pub async fn register_finish(
@@ -123,10 +125,11 @@ pub async fn login_begin(
     Json(body): Json<BeginLogin>,
 ) -> AppResult<Json<Value>> {
     let email = normalize_email(&body.email)?;
-    if !state
-        .limits
-        .allow(&format!("passkey-begin:{email}"), 10, Duration::from_secs(300))
-    {
+    if !state.limits.allow(
+        &format!("passkey-begin:{email}"),
+        10,
+        Duration::from_secs(300),
+    ) {
         return Err(AppError::RateLimited(300));
     }
 
@@ -152,10 +155,13 @@ pub async fn login_begin(
         .start_passkey_authentication(&passkeys)
         .map_err(|e| AppError::Internal(format!("webauthn authentication: {e}")))?;
 
-    let challenge_id = state
-        .challenges
-        .put(ChallengeKind::Login(user.id), ChallengeState::Login(authentication));
-    Ok(Json(json!({ "challenge_id": challenge_id, "options": options })))
+    let challenge_id = state.challenges.put(
+        ChallengeKind::Login(user.id),
+        ChallengeState::Login(authentication),
+    );
+    Ok(Json(
+        json!({ "challenge_id": challenge_id, "options": options }),
+    ))
 }
 
 pub async fn login_finish(
@@ -195,11 +201,13 @@ pub async fn login_finish(
         && let Ok(mut passkey) = serde_json::from_value::<Passkey>(row.1)
         && passkey.update_credential(&result).is_some()
     {
-        sqlx::query("UPDATE webauthn_credentials SET passkey = $1, last_used_at = now() WHERE id = $2")
-            .bind(serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?)
-            .bind(row.0)
-            .execute(&state.db)
-            .await?;
+        sqlx::query(
+            "UPDATE webauthn_credentials SET passkey = $1, last_used_at = now() WHERE id = $2",
+        )
+        .bind(serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?)
+        .bind(row.0)
+        .execute(&state.db)
+        .await?;
     } else {
         sqlx::query("UPDATE webauthn_credentials SET last_used_at = now() WHERE id = $1")
             .bind(row.0)
@@ -207,11 +215,12 @@ pub async fn login_finish(
             .await?;
     }
 
-    let (id, email, handle) =
-        sqlx::query_as::<_, (Uuid, String, String)>("SELECT id, email, handle FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_one(&state.db)
-            .await?;
+    let (id, email, handle) = sqlx::query_as::<_, (Uuid, String, String)>(
+        "SELECT id, email, handle FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
     let user = CurrentUser { id, email, handle };
 
     let agent = headers

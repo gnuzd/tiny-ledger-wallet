@@ -81,10 +81,7 @@ pub async fn create(
     Err(AppError::Internal("could not allocate a link slug".into()))
 }
 
-pub async fn list(
-    State(state): State<AppState>,
-    user: CurrentUser,
-) -> AppResult<Json<Value>> {
+pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
     let rows = sqlx::query(
         "SELECT slug, amount_minor, currency::text AS currency, memo, status::text AS status,
                 created_at, paid_at
@@ -118,10 +115,12 @@ pub async fn cancel(
     user: CurrentUser,
     Path(slug): Path<String>,
 ) -> AppResult<StatusCode> {
-    let row = sqlx::query("SELECT owner_user_id, status::text AS status FROM payment_links WHERE slug = $1")
-        .bind(&slug)
-        .fetch_optional(&state.db)
-        .await?;
+    let row = sqlx::query(
+        "SELECT owner_user_id, status::text AS status FROM payment_links WHERE slug = $1",
+    )
+    .bind(&slug)
+    .fetch_optional(&state.db)
+    .await?;
     let Some(row) = row else {
         return Err(AppError::NotFound("payment link".into()));
     };
@@ -131,10 +130,12 @@ pub async fn cancel(
     if row.get::<String, _>("status") != "open" {
         return Err(AppError::LinkNotOpen);
     }
-    sqlx::query("UPDATE payment_links SET status = 'cancelled' WHERE slug = $1 AND status = 'open'")
-        .bind(&slug)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE payment_links SET status = 'cancelled' WHERE slug = $1 AND status = 'open'",
+    )
+    .bind(&slug)
+    .execute(&state.db)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -221,10 +222,11 @@ pub async fn pay_wallet(
     Path(slug): Path<String>,
 ) -> AppResult<Response> {
     let key = required_idempotency_key(&headers)?;
-    if !state
-        .limits
-        .allow(&format!("link-pay:{}", user.id), 20, Duration::from_secs(60))
-    {
+    if !state.limits.allow(
+        &format!("link-pay:{}", user.id),
+        20,
+        Duration::from_secs(60),
+    ) {
         return Err(AppError::RateLimited(60));
     }
 
@@ -270,9 +272,7 @@ pub async fn pay_wallet(
         return Err(AppError::LinkNotOpen);
     }
     if owner == user.id {
-        return Err(AppError::Invalid(
-            "that is your own payment link".into(),
-        ));
+        return Err(AppError::Invalid("that is your own payment link".into()));
     }
 
     let amount: i64 = link.get("amount_minor");
@@ -296,8 +296,14 @@ pub async fn pay_wallet(
             stripe_event_id: None,
             fingerprint: Some(&fingerprint),
             legs: &[
-                Leg { account_id: payer, amount_minor: -amount },
-                Leg { account_id: payee, amount_minor: amount },
+                Leg {
+                    account_id: payer,
+                    amount_minor: -amount,
+                },
+                Leg {
+                    account_id: payee,
+                    amount_minor: amount,
+                },
             ],
         },
     )
