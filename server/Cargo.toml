@@ -1,0 +1,7 @@
+# nexxo-fp: 314d6b1e
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
