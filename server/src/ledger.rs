@@ -104,7 +104,14 @@ pub async fn post(tx: &mut Transaction<'_, Postgres>, p: Posting<'_>) -> AppResu
             sqlx::query("ROLLBACK TO SAVEPOINT ledger_post")
                 .execute(&mut **tx)
                 .await?;
-            return replay(tx, p.idempotency_key, p.stripe_event_id, p.fingerprint).await;
+            return replay(
+                tx,
+                p.created_by,
+                p.idempotency_key,
+                p.stripe_event_id,
+                p.fingerprint,
+            )
+            .await;
         }
         Err(e) => return Err(e.into()),
     };
@@ -167,15 +174,22 @@ pub async fn post(tx: &mut Transaction<'_, Postgres>, p: Posting<'_>) -> AppResu
 
 async fn replay(
     tx: &mut Transaction<'_, Postgres>,
+    created_by: Option<Uuid>,
     idempotency_key: Option<&str>,
     stripe_event_id: Option<&str>,
     fingerprint: Option<&str>,
 ) -> AppResult<PostOutcome> {
     let row = if let Some(key) = idempotency_key {
-        sqlx::query("SELECT id, request_fingerprint FROM ledger_transactions WHERE idempotency_key = $1")
-            .bind(key)
-            .fetch_optional(&mut **tx)
-            .await?
+        // Keys are scoped to their sender, which is also what the unique index
+        // enforces; a shared table must not let two people share a key space.
+        sqlx::query(
+            "SELECT id, request_fingerprint FROM ledger_transactions
+             WHERE idempotency_key = $1 AND created_by IS NOT DISTINCT FROM $2",
+        )
+        .bind(key)
+        .bind(created_by)
+        .fetch_optional(&mut **tx)
+        .await?
     } else if let Some(event) = stripe_event_id {
         sqlx::query("SELECT id, request_fingerprint FROM ledger_transactions WHERE stripe_event_id = $1")
             .bind(event)

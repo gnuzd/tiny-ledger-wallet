@@ -245,9 +245,11 @@ pub async fn pay_wallet(
     // instead of "link is no longer open".
     let fingerprint = ledger::fingerprint(&[&link_id.to_string(), &user.id.to_string()]);
     if let Some((existing, stored)) = sqlx::query_as::<_, (Uuid, Option<String>)>(
-        "SELECT id, request_fingerprint FROM ledger_transactions WHERE idempotency_key = $1",
+        "SELECT id, request_fingerprint FROM ledger_transactions
+         WHERE idempotency_key = $1 AND created_by = $2",
     )
     .bind(&key)
+    .bind(user.id)
     .fetch_optional(&mut *tx)
     .await?
     {
