@@ -81,6 +81,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      # Reviewers run Apple silicon; the server runs amd64. Publish both.
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       # Compose interpolates the whole file, so the required values must exist.
       - run: docker compose config -q
@@ -96,6 +98,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: server
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
           tags: |
             ghcr.io/gnuzd/tiny-ledger-wallet-api:${{ github.sha }}
@@ -105,6 +108,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: frontend
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
           tags: |
             ghcr.io/gnuzd/tiny-ledger-wallet-web:${{ github.sha }}
