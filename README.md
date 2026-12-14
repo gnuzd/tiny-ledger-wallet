@@ -30,18 +30,42 @@ Caddy container that proxies `/api` to the API. Migrations run at API boot.
 The database is not part of the stack: point `DATABASE_URL` at any Postgres
 (managed service, or the container `scripts/dev.sh` runs for development).
 
-CI also publishes both images to the GitHub Container Registry, so a server can
-pull instead of build:
+### Run the published images
+
+CI publishes both images to the GitHub Container Registry on every push (no
+registry password needed, the packages are public), so a server can pull a
+finished artifact instead of building one:
 
 ```sh
-docker login ghcr.io                       # only while the packages are private
+cp .env.example .env      # set DATABASE_URL and PUBLIC_ORIGIN
+docker compose pull && docker compose up -d
+open http://localhost:8088
+```
+
+| Image | Tags |
+| --- | --- |
+| `ghcr.io/gnuzd/tiny-ledger-wallet-api` | `<commit sha>`, `latest` |
+| `ghcr.io/gnuzd/tiny-ledger-wallet-web` | `<commit sha>`, `latest` |
+
+Both are multi-arch (`linux/amd64`, `linux/arm64`), so the same tag works on an
+Apple silicon laptop and on an amd64 server. Compose falls back to `build:` when
+an image is missing, so `docker compose up -d --build` still works offline.
+
+To pin a deployment to one exact build, use the digest instead of the tag. Read
+it from the image you just pulled:
+
+```sh
+docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/gnuzd/tiny-ledger-wallet-api:latest
+# ghcr.io/gnuzd/tiny-ledger-wallet-api@sha256:...
+
+export API_IMAGE=ghcr.io/gnuzd/tiny-ledger-wallet-api@sha256:...
+export WEB_IMAGE=ghcr.io/gnuzd/tiny-ledger-wallet-web@sha256:...
 docker compose pull && docker compose up -d
 ```
 
-Images are tagged `ghcr.io/gnuzd/tiny-ledger-wallet-{api,web}:<commit sha>` and
-`:latest`. Override `API_IMAGE` / `WEB_IMAGE` to pin a deployment to a digest. Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
-payments; without them the app runs in demo mode (sign-in codes are returned by
-the API and shown on screen; card buttons are hidden).
+Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card payments;
+without them the app runs in demo mode (sign-in codes are returned by the API
+and shown on screen; card buttons are hidden).
 
 ### Development
 
