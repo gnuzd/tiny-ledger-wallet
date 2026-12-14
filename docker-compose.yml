@@ -1,11 +1,13 @@
 # nexxo-fp: e8796ab3
 # Tiny Ledger Wallet: the Rust API and the Caddy-served SPA.
-# `docker compose up -d --build` is the whole deployment. There is no database
-# container on purpose: Postgres belongs to the platform, and the API takes it
-# from DATABASE_URL.
+# `docker compose up -d --build` builds and runs them; `docker compose pull` uses
+# the images CI publishes to GHCR. There is no database container on purpose:
+# Postgres belongs to the platform, and the API takes it from DATABASE_URL.
 
 services:
   api:
+    # Pulled when published by CI (`docker compose pull`); built locally otherwise.
+    image: ${API_IMAGE:-ghcr.io/gnuzd/tiny-ledger-wallet-api:latest}
     build: ./server
     restart: unless-stopped
     environment:
@@ -28,6 +30,7 @@ services:
       LEDGER_VIEW: ${LEDGER_VIEW:-}
 
   web:
+    image: ${WEB_IMAGE:-ghcr.io/gnuzd/tiny-ledger-wallet-web:latest}
     build: ./frontend
     restart: unless-stopped
     depends_on:

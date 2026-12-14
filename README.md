@@ -28,7 +28,18 @@ open http://localhost:8088
 That builds the Rust binary, builds the SPA, and serves everything from one
 Caddy container that proxies `/api` to the API. Migrations run at API boot.
 The database is not part of the stack: point `DATABASE_URL` at any Postgres
-(managed service, or the container `scripts/dev.sh` runs for development). Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
+(managed service, or the container `scripts/dev.sh` runs for development).
+
+CI also publishes both images to the GitHub Container Registry, so a server can
+pull instead of build:
+
+```sh
+docker login ghcr.io                       # only while the packages are private
+docker compose pull && docker compose up -d
+```
+
+Images are tagged `ghcr.io/gnuzd/tiny-ledger-wallet-{api,web}:<commit sha>` and
+`:latest`. Override `API_IMAGE` / `WEB_IMAGE` to pin a deployment to a digest. Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
 payments; without them the app runs in demo mode (sign-in codes are returned by
 the API and shown on screen; card buttons are hidden).
 
