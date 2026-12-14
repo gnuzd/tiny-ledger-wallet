@@ -20,14 +20,15 @@ transaction, and retries cannot post twice.
 ### Production shape, one command
 
 ```sh
-cp .env.example .env      # set POSTGRES_PASSWORD and PUBLIC_ORIGIN
+cp .env.example .env      # set DATABASE_URL and PUBLIC_ORIGIN
 docker compose up -d --build
 open http://localhost:8088
 ```
 
-That builds the Rust binary, builds the SPA, starts Postgres, and serves
-everything from one Caddy container that proxies `/api` to the API. Migrations
-run at API boot. Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
+That builds the Rust binary, builds the SPA, and serves everything from one
+Caddy container that proxies `/api` to the API. Migrations run at API boot.
+The database is not part of the stack: point `DATABASE_URL` at any Postgres
+(managed service, or the container `scripts/dev.sh` runs for development). Set `SMTP_HOST` for real email and `STRIPE_SECRET_KEY` for card
 payments; without them the app runs in demo mode (sign-in codes are returned by
 the API and shown on screen; card buttons are hidden).
 

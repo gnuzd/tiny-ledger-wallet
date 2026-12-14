@@ -1,31 +1,15 @@
 # nexxo-fp: e8796ab3
-# Tiny Ledger Wallet: Postgres, the Rust API, and the Caddy-served SPA.
-# `docker compose up -d --build` is the whole deployment.
+# Tiny Ledger Wallet: the Rust API and the Caddy-served SPA.
+# `docker compose up -d --build` is the whole deployment. There is no database
+# container on purpose: Postgres belongs to the platform, and the API takes it
+# from DATABASE_URL.
 
 services:
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: tlw
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      POSTGRES_DB: tlw
-    volumes:
-      - db:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U tlw -d tlw']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   api:
     build: ./server
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgres://tlw:${POSTGRES_PASSWORD}@db:5432/tlw
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required, e.g. postgres://user:pass@host:5432/tlw}
       PORT: 8080
       # The public URL the browser uses. Passkey rp_id and cookies derive from it.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required, e.g. https://wallet.example.com}
@@ -50,6 +34,3 @@ services:
       - api
     ports:
       - '${WEB_PORT:-8088}:80'
-
-volumes:
-  db:
