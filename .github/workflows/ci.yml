@@ -72,17 +72,23 @@ jobs:
         working-directory: frontend
 
   # Builds both images and publishes them to GHCR, so a deployment can pull a
-  # digest instead of rebuilding. Compose only builds locally, so the same two
-  # Dockerfiles are used either way.
+  # digest instead of rebuilding. Each architecture builds natively (QEMU took
+  # over an hour for the Rust image); a final job joins them into one manifest.
   images:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
-      # Reviewers run Apple silicon; the server runs amd64. Publish both.
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       # Compose interpolates the whole file, so the required values must exist.
       - run: docker compose config -q
@@ -98,20 +104,38 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: server
-          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
-          tags: |
-            ghcr.io/gnuzd/tiny-ledger-wallet-api:${{ github.sha }}
-            ghcr.io/gnuzd/tiny-ledger-wallet-api:latest
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          tags: ghcr.io/gnuzd/tiny-ledger-wallet-api:${{ github.sha }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=api-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=api-${{ matrix.arch }}
       - uses: docker/build-push-action@v6
         with:
           context: frontend
-          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
-          tags: |
-            ghcr.io/gnuzd/tiny-ledger-wallet-web:${{ github.sha }}
-            ghcr.io/gnuzd/tiny-ledger-wallet-web:latest
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+          tags: ghcr.io/gnuzd/tiny-ledger-wallet-web:${{ github.sha }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=web-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=web-${{ matrix.arch }}
+
+  # One manifest per image, so a pull picks the right architecture by itself.
+  images-manifest:
+    needs: images
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Join the per-architecture images
+        run: |
+          for name in api web; do
+            image=ghcr.io/gnuzd/tiny-ledger-wallet-$name
+            for tag in "${{ github.sha }}" latest; do
+              docker buildx imagetools create -t "$image:$tag" \
+                "$image:${{ github.sha }}-amd64" "$image:${{ github.sha }}-arm64"
+            done
+          done
