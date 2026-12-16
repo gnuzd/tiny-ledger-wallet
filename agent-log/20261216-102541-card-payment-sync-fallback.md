@@ -48,8 +48,7 @@ Two things, and they compound:
 
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
   (3 pass), `npm run check` (0 errors), `./scripts/nexxo-fp.sh --check`
-  `./scripts/nexxo-fp.sh --check` (78 files ok), `BASE=... ./scripts/smoke.sh`
-  (all pass).
+  (78 files ok), `BASE=... ./scripts/smoke.sh` (all pass).
 - Local Postgres (`tlw-dev`), debug server on `:8099` with a fake Stripe key and
   `STRIPE_WEBHOOK_SECRET=whsec_fake`. Inserted a user + wallet + open link +
   pending checkout, then posted a properly HMAC-signed `checkout.session.completed`
