@@ -251,18 +251,22 @@
 		<p class="mt-1 text-xs text-muted">@{session.me.user.handle} · {session.me.currency}</p>
 
 		<div class="mt-6 grid grid-cols-3 gap-2">
-			<button class="btn btn-primary" onclick={() => open('send')} aria-expanded={mode === 'send'}>
+			<button
+				class="btn btn-primary whitespace-nowrap px-2"
+				onclick={() => open('send')}
+				aria-expanded={mode === 'send'}
+			>
 				Send
 			</button>
 			<button
-				class="btn btn-ghost"
+				class="btn btn-ghost whitespace-nowrap px-2"
 				onclick={() => open('topup')}
 				aria-expanded={mode === 'topup'}
 			>
 				Add money
 			</button>
 			<button
-				class="btn btn-ghost"
+				class="btn btn-ghost whitespace-nowrap px-2"
 				onclick={() => open('request')}
 				aria-expanded={mode === 'request'}
 			>
@@ -416,7 +420,7 @@
 							</p>
 						</div>
 						<p
-							class="amount text-sm font-semibold {item.amount_minor > 0
+							class="amount shrink-0 text-sm font-semibold whitespace-nowrap {item.amount_minor > 0
 								? 'text-accent'
 								: 'text-ink'}"
 						>

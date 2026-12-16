@@ -49,6 +49,10 @@
 	}
 	.input {
 		width: 100%;
+		/* A select would otherwise size from the system font and sit a few pixels
+		   taller than an input next to it. */
+		height: 2.75rem;
+		line-height: 1.25rem;
 		border: 1px solid var(--color-line);
 		border-radius: 0.5rem;
 		background: #fff;

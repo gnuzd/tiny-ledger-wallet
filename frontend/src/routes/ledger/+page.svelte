@@ -134,7 +134,7 @@
 					in:fly={{ y: -6, duration: pace(200) }}
 				>
 					<header class="flex items-center gap-2 text-xs text-muted">
-						<span class="amount">{whenLabel(txn.created_at)}</span>
+						<span class="amount whitespace-nowrap">{whenLabel(txn.created_at)}</span>
 						<span class="chip bg-accent-soft text-accent">{txn.kind.replace(/_/g, ' ')}</span>
 						{#if txn.memo && txn.memo !== txn.kind.replace(/_/g, ' ')}
 							<span class="truncate">{txn.memo}</span>
@@ -146,7 +146,7 @@
 							<div class="flex items-baseline justify-between text-sm">
 								<span class="font-mono text-xs">{leg.account}</span>
 								<span
-									class="amount font-medium"
+									class="amount font-medium whitespace-nowrap"
 									class:text-accent={leg.amount_minor > 0}
 									class:text-muted={leg.amount_minor < 0}
 								>
