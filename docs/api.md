@@ -92,11 +92,18 @@ It credits from the `demo_funding` system account, so the ledger still balances.
 | POST | `/links/{slug}/cancel` | owner | `204` |
 | GET | `/public/links/{slug}` | no | `200 {slug, memo, amount_minor, currency, status, owner_handle}` |
 | POST | `/public/links/{slug}/pay/card` | no | `201 {session_id, checkout_url}` |
+| POST | `/public/links/{slug}/pay/card/sync` | no | `200 {status}` |
 | POST | `/public/links/{slug}/pay/wallet` | yes | `201 {transaction_id, balance_minor}` |
 
 The same link can be attempted by card and by wallet; the first settlement wins
 and flips the link to `paid` inside the same database transaction that posts the
 ledger entries. A second attempt is `409 link_not_open`.
+
+`/pay/card/sync` is the fallback for a deployment without a public webhook URL:
+the payer's browser sends the `session_id` Stripe appended to the success URL,
+the server asks Stripe whether it is paid and settles it through the same code
+path as the webhook. It needs the checkout row to belong to the slug — anything
+else is `404 checkout not found`.
 
 ## Webhooks
 
@@ -104,6 +111,10 @@ ledger entries. A second attempt is `409 link_not_open`.
 `STRIPE_WEBHOOK_SECRET`. Handles `checkout.session.completed` (and
 `…async_payment_succeeded`). The credit is keyed on the event id, so a duplicate
 delivery is a no-op. Unknown event types return `200` so Stripe stops retrying.
+
+Without `STRIPE_WEBHOOK_SECRET` the route is disabled (`404`) and card payments
+settle only through the `/pay/card/sync` fallback, so that fallback is required
+for any deployment that cannot receive webhooks.
 
 ## Live updates
 

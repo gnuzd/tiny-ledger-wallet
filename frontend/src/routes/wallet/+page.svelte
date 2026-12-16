@@ -224,14 +224,14 @@
 				return item.direction === 'in'
 					? `From @${item.counterparty ?? 'someone'}`
 					: `To @${item.counterparty ?? 'someone'}`;
-			case 'dev_credit':
+			case 'demo_credit':
 				return 'Demo top-up';
-			case 'stripe_topup':
+			case 'topup':
 				return 'Card top-up';
+			case 'link_card':
+				return 'Card payment';
 			case 'link_wallet':
 				return item.direction === 'in' ? 'Payment link paid' : 'Paid a payment link';
-			case 'stripe_payment':
-				return 'Card payment';
 			default:
 				return item.kind;
 		}

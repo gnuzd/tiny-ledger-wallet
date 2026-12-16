@@ -40,6 +40,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/public/links/{slug}", get(links::public_view))
         .route("/api/public/links/{slug}/pay/card", post(links::pay_card))
         .route(
+            "/api/public/links/{slug}/pay/card/sync",
+            post(links::sync_card),
+        )
+        .route(
             "/api/public/links/{slug}/pay/wallet",
             post(links::pay_wallet),
         )

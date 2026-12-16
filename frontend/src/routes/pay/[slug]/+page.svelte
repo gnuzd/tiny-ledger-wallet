@@ -14,6 +14,8 @@
 	let stripeEnabled = $state(false);
 	let busy = $state<'wallet' | 'card' | null>(null);
 	let paid = $state(false);
+	let confirming = $state(false);
+	let returned = $state(false);
 	let error = $state<string | null>(null);
 	let missing = $state(false);
 
@@ -35,11 +37,25 @@
 		stripeEnabled = await api<{ stripe: boolean }>('/api/health')
 			.then((h) => h.stripe)
 			.catch(() => false);
-		if (page.url.searchParams.get('paid') === '1') {
-			paid = true;
+		const sessionId = page.url.searchParams.get('session_id');
+		if (sessionId || page.url.searchParams.get('paid') === '1') {
 			history.replaceState({}, '', `/pay/${slug}`);
 		}
+		if (sessionId) await settleCard(sessionId);
 	});
+
+	// Stripe sends the payer back before its webhook has to have landed. Ask the
+	// server to confirm the session, then show what the link actually is.
+	async function settleCard(sessionId: string) {
+		confirming = true;
+		await api(`/api/public/links/${slug}/pay/card/sync`, {
+			method: 'POST',
+			body: { session_id: sessionId }
+		}).catch(() => {});
+		confirming = false;
+		returned = true;
+		await load();
+	}
 
 	async function payWithWallet() {
 		busy = 'wallet';
@@ -91,7 +107,12 @@
 			{link.memo || 'No note'} · from @{link.owner_handle}
 		</p>
 
-		{#if paid}
+		{#if confirming}
+			<div class="card mt-6 p-6">
+				<p class="text-lg font-semibold">Confirming your card payment…</p>
+				<p class="mt-1 text-sm text-muted">Stripe took the money. The ledger entry lands in a moment.</p>
+			</div>
+		{:else if paid}
 			<div class="card mt-6 p-6">
 				<p class="flex items-center gap-2 text-lg font-semibold text-accent">
 					<span class="tick" in:scale={{ duration: pace(240), start: 0.4 }} aria-hidden="true">✓</span>
@@ -105,6 +126,13 @@
 			<div class="card mt-6 p-6">
 				<p class="text-lg font-semibold">This request is closed</p>
 				<p class="mt-1 text-sm text-muted">Status: {link.status}.</p>
+			</div>
+		{:else if returned}
+			<div class="card mt-6 p-6">
+				<p class="text-lg font-semibold">Card payment not confirmed yet</p>
+				<p class="mt-1 text-sm text-muted">
+					Stripe has not reported it as paid. Refresh in a minute; nothing was charged twice.
+				</p>
 			</div>
 		{:else}
 			<div class="card mt-6 space-y-3 p-5">

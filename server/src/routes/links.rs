@@ -20,7 +20,7 @@ use crate::{
     routes::{
         money::{clean_memo, required_idempotency_key, valid_amount},
         origin,
-        stripe::create_checkout_session,
+        stripe::{SyncBody, create_checkout_session, session_is_paid, settle_checkout},
     },
     state::AppState,
 };
@@ -190,7 +190,11 @@ pub async fn pay_card(
         checkout_id,
         amount,
         "Payment link",
-        &format!("{}/pay/{}?paid=1", origin(&state), slug),
+        &format!(
+            "{}/pay/{}?paid=1&session_id={{CHECKOUT_SESSION_ID}}",
+            origin(&state),
+            slug
+        ),
         &format!("{}/pay/{}?cancelled=1", origin(&state), slug),
     )
     .await?;
@@ -211,6 +215,43 @@ pub async fn pay_card(
         StatusCode::CREATED,
         Json(json!({ "session_id": session_id, "checkout_url": url })),
     ))
+}
+
+/// The anonymous payer's browser comes back from Stripe. The webhook is the
+/// canonical path; this exists so a card payment still settles when no public
+/// webhook URL is configured.
+pub async fn sync_card(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    Json(body): Json<SyncBody>,
+) -> AppResult<Json<Value>> {
+    // The session id came from Stripe, but the slug must still own it.
+    let settled: Option<bool> = sqlx::query_scalar(
+        "SELECT c.status = 'paid' FROM checkouts c
+         JOIN payment_links l ON l.id = c.link_id
+         WHERE c.stripe_session_id = $1 AND l.slug = $2",
+    )
+    .bind(&body.session_id)
+    .bind(&slug)
+    .fetch_optional(&state.db)
+    .await?;
+    if settled.is_none() {
+        return Err(AppError::NotFound("checkout".into()));
+    }
+
+    // One Stripe call inside the unpaid window; replays cost nothing.
+    if settled == Some(false) && session_is_paid(&state, &body.session_id).await? {
+        let _ = settle_checkout(&state, &body.session_id, None)
+            .await
+            .inspect_err(|e| tracing::error!(error = %e, "card payment could not be settled"));
+    }
+
+    let status: String =
+        sqlx::query_scalar("SELECT status::text FROM payment_links WHERE slug = $1")
+            .bind(&slug)
+            .fetch_one(&state.db)
+            .await?;
+    Ok(Json(json!({ "status": status })))
 }
 
 /// Paying a link from the wallet: one transaction posts the transfer and flips

@@ -74,7 +74,23 @@ pub async fn create_topup(
 
 #[derive(Deserialize)]
 pub struct SyncBody {
-    session_id: String,
+    pub(crate) session_id: String,
+}
+
+/// Asks Stripe whether a Checkout session is actually paid.
+pub(crate) async fn session_is_paid(state: &AppState, session_id: &str) -> AppResult<bool> {
+    let key = state.cfg.stripe().ok_or(AppError::StripeNotConfigured)?;
+    let session = state
+        .http
+        .get(format!("{STRIPE_API}/checkout/sessions/{session_id}"))
+        .bearer_auth(key)
+        .send()
+        .await?
+        .error_for_status()
+        .map_err(|e| AppError::Invalid(format!("stripe lookup failed: {e}")))?
+        .json::<Value>()
+        .await?;
+    Ok(session["payment_status"].as_str() == Some("paid"))
 }
 
 /// Called when the browser returns from Stripe. The webhook is the canonical
@@ -95,22 +111,7 @@ pub async fn sync_topup(
         return Err(AppError::NotFound("checkout".into()));
     }
 
-    let key = state.cfg.stripe().ok_or(AppError::StripeNotConfigured)?;
-    let session = state
-        .http
-        .get(format!(
-            "{STRIPE_API}/checkout/sessions/{}",
-            body.session_id
-        ))
-        .bearer_auth(key)
-        .send()
-        .await?
-        .error_for_status()
-        .map_err(|e| AppError::Invalid(format!("stripe lookup failed: {e}")))?
-        .json::<Value>()
-        .await?;
-
-    let paid = session["payment_status"].as_str() == Some("paid");
+    let paid = session_is_paid(&state, &body.session_id).await?;
     if paid {
         settle_checkout(&state, &body.session_id, None).await?;
     }
