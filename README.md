@@ -9,7 +9,8 @@ Every balance is the sum of entries in a double-entry ledger. Amounts are
 integers in minor units, never floats. Every movement is one database
 transaction, and retries cannot post twice.
 
-- **Stack:** Rust (axum + sqlx) API, PostgreSQL, SvelteKit (static SPA) + Tailwind.
+- **Stack:** Rust (axum + sqlx) serving the API and an embedded SvelteKit (static
+  SPA) + Tailwind build, PostgreSQL.
 - **Deployed:** see the repository's release notes or run it in one command (below).
 - **License:** Apache-2.0.
 
@@ -25,15 +26,16 @@ docker compose up -d --build
 open http://localhost:8088
 ```
 
-That builds the Rust binary, builds the SPA, and serves everything from one
-Caddy container that proxies `/api` to the API. Migrations run at API boot.
-The database is not part of the stack: point `DATABASE_URL` at any Postgres
-(managed service, or the container `scripts/dev.sh` runs for development).
+That builds the Rust binary and the SPA, which is compiled into that binary, so
+one process serves the app and the API on one origin and one port. Migrations
+run at boot. The database is not part of the stack: point `DATABASE_URL` at any
+Postgres (managed service, or the container `scripts/dev.sh` runs for
+development).
 
 ### Run the published images
 
-CI publishes both images to the GitHub Container Registry on every push (no
-registry password needed, the packages are public), so a server can pull a
+CI publishes the image to the GitHub Container Registry on every push (no
+registry password needed, the package is public), so a server can pull a
 finished artifact instead of building one:
 
 ```sh
@@ -44,22 +46,20 @@ open http://localhost:8088
 
 | Image | Tags |
 | --- | --- |
-| `ghcr.io/gnuzd/tiny-ledger-wallet-api` | `<commit sha>`, `latest` |
-| `ghcr.io/gnuzd/tiny-ledger-wallet-web` | `<commit sha>`, `latest` |
+| `ghcr.io/gnuzd/tiny-ledger-wallet` | `<commit sha>`, `latest` |
 
-Both are multi-arch (`linux/amd64`, `linux/arm64`), so the same tag works on an
+It is multi-arch (`linux/amd64`, `linux/arm64`), so the same tag works on an
 Apple silicon laptop and on an amd64 server. Compose falls back to `build:` when
-an image is missing, so `docker compose up -d --build` still works offline.
+the image is missing, so `docker compose up -d --build` still works offline.
 
 To pin a deployment to one exact build, use the digest instead of the tag. Read
 it from the image you just pulled:
 
 ```sh
-docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/gnuzd/tiny-ledger-wallet-api:latest
-# ghcr.io/gnuzd/tiny-ledger-wallet-api@sha256:...
+docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/gnuzd/tiny-ledger-wallet:latest
+# ghcr.io/gnuzd/tiny-ledger-wallet@sha256:...
 
-export API_IMAGE=ghcr.io/gnuzd/tiny-ledger-wallet-api@sha256:...
-export WEB_IMAGE=ghcr.io/gnuzd/tiny-ledger-wallet-web@sha256:...
+export APP_IMAGE=ghcr.io/gnuzd/tiny-ledger-wallet@sha256:...
 docker compose pull && docker compose up -d
 ```
 
@@ -73,8 +73,9 @@ and shown on screen; card buttons are hidden).
 scripts/dev.sh
 ```
 
-Starts a Postgres container, the API on `:8080`, and the SvelteKit dev server on
-`:5173` with `/api` proxied.
+Starts a Postgres container, the app on `:8080`, and the SvelteKit dev server on
+`:5173` with `/api` proxied. Debug builds read `frontend/build` from disk rather
+than carrying it, so `npm run build` is only needed for a release binary.
 
 ### Tests
 
@@ -110,14 +111,16 @@ hiding it behind a checkout redirect.
 ## Architecture
 
 ```
-browser ──▶ Caddy :80 ──▶ /api/*  ──▶ Rust API (axum) ──▶ PostgreSQL
-                    └────▶ SPA (SvelteKit static build)
+browser ──▶ Rust binary :8080 ──▶ /api/*  ──▶ axum handlers ──▶ PostgreSQL
+                              └──────▶ embedded SPA (frontend/build)
 ```
 
 - `server/` — axum API. `ledger.rs` is the only code that writes money.
-  `auth/` is sessions, OTP, passkeys. `stripe.rs` is the card path.
-- `frontend/` — SvelteKit SPA (`ssr = false`, static adapter). Talks to the API
-  on the same origin via Caddy, or through the vite proxy in development.
+  `auth/` is sessions, OTP, passkeys. `stripe.rs` is the card path. `web.rs`
+  serves the static build out of the binary and falls back to the app shell.
+- `frontend/` — SvelteKit SPA (`ssr = false`, static adapter). Built into
+  `frontend/build`, embedded at compile time, so it talks to the API on the same
+  origin with no proxy; in development the vite server proxies `/api`.
 - `server/migrations/` — schema plus the database-level invariants.
 - `scripts/smoke.sh`, `frontend/e2e/` — the checks described above.
 - `docs/api.md` — endpoint contract.
@@ -316,7 +319,8 @@ each one needs a credential or hardware I would not invent.
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection string |
 | `PUBLIC_ORIGIN` | yes | Public URL; drives cookies, passkey `rp_id`, link URLs |
-| `PORT` | no (8080) | API port |
+| `PORT` | no (8080) | Port the binary listens on |
+| `APP_PORT` | no (8088) | Host port `docker compose` publishes |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | no | Real email; unset means demo mode |
 | `OTP_ECHO` | no | `true` to echo codes; refused when SMTP is set |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | no | Card payments and webhook verification |
@@ -336,8 +340,9 @@ each one needs a credential or hardware I would not invent.
   code and a message.
 - `Content-Type: application/json` is required on writes, and no wildcard CORS.
   The SPA is same-origin.
-- The Caddy container sends `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`.
+- The container sends `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy` on
+  every response, and gzips or zstd-compresses the SPA assets.
 
 ## License
 

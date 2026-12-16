@@ -2,15 +2,18 @@
 use axum::{
     Json, Router,
     extract::State,
+    middleware::from_fn,
     routing::{get, post},
 };
 use serde_json::{Value, json};
+use tower_http::compression::CompressionLayer;
 
 use crate::{
     auth::{MaybeUser, user_json, wallet_account},
     error::AppResult,
     ledger,
     state::AppState,
+    web,
 };
 
 pub mod auth;
@@ -41,6 +44,11 @@ pub fn router(state: AppState) -> Router {
             post(links::pay_wallet),
         )
         .route("/api/webhooks/stripe", post(stripe::webhook))
+        // Everything else is the embedded SPA; the default predicate already
+        // leaves the event stream uncompressed.
+        .fallback(web::serve)
+        .layer(CompressionLayer::new())
+        .layer(from_fn(web::security_headers))
         .with_state(state)
 }
 

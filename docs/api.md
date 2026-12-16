@@ -129,7 +129,7 @@ compose healthchecks and by the web app to show the DEV MODE banner.
 
 ## Notes for the frontend
 
-- Send `credentials: "include"`; the API is same-origin behind one proxy.
+- Send `credentials: "include"`; the API is same-origin with the app.
 - Never compute money in floating point; format `amount_minor / 100` only for
   display and keep strings until then.
 - Treat `429` as a normal state with a countdown, not an error dialog.

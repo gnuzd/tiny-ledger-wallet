@@ -1,14 +1,16 @@
 # nexxo-fp: e8796ab3
-# Tiny Ledger Wallet: the Rust API and the Caddy-served SPA.
-# `docker compose up -d --build` builds and runs them; `docker compose pull` uses
-# the images CI publishes to GHCR. There is no database container on purpose:
-# Postgres belongs to the platform, and the API takes it from DATABASE_URL.
+# Tiny Ledger Wallet: one container serving the embedded SPA and the API.
+# `docker compose up -d --build` builds and runs it; `docker compose pull` uses
+# the image CI publishes to GHCR. There is no database container on purpose:
+# Postgres belongs to the platform, and the app takes it from DATABASE_URL.
 
 services:
-  api:
+  app:
     # Pulled when published by CI (`docker compose pull`); built locally otherwise.
-    image: ${API_IMAGE:-ghcr.io/gnuzd/tiny-ledger-wallet-api:latest}
-    build: ./server
+    image: ${APP_IMAGE:-ghcr.io/gnuzd/tiny-ledger-wallet:latest}
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required, e.g. postgres://user:pass@host:5432/tlw}
@@ -16,7 +18,7 @@ services:
       # The public URL the browser uses. Passkey rp_id and cookies derive from it.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required, e.g. https://wallet.example.com}
       RUST_LOG: server=info,tower_http=info
-      # Mail. Without SMTP the API runs in demo mode and echoes sign-in codes.
+      # Mail. Without SMTP the app runs in demo mode and echoes sign-in codes.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -28,12 +30,5 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Demo only: serves the global ledger browser at /ledger.
       LEDGER_VIEW: ${LEDGER_VIEW:-}
-
-  web:
-    image: ${WEB_IMAGE:-ghcr.io/gnuzd/tiny-ledger-wallet-web:latest}
-    build: ./frontend
-    restart: unless-stopped
-    depends_on:
-      - api
     ports:
-      - '${WEB_PORT:-8088}:80'
+      - '${APP_PORT:-8088}:8080'

@@ -10,6 +10,7 @@ mod error;
 mod ledger;
 mod routes;
 mod state;
+mod web;
 
 /// Any migration run must hold this lock, so two starting containers cannot
 /// race each other through the same schema change.

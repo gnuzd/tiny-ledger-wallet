@@ -1,0 +1,18 @@
+# nexxo-fp: 5327d948
+# The image build needs the two manifests and the source; it builds the SPA and
+# the binary itself, so build output and dependencies stay out of the context.
+.git
+.github
+agent-log
+docs
+**/node_modules
+**/target
+frontend/.svelte-kit
+frontend/build
+frontend/test-results
+frontend/e2e
+test-results
+*.md
+*.log
+.env
+.env.*
